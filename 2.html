@@ -320,93 +320,95 @@
       selectItem({ switchId: sw.id, nodeId });
     }
 
-    function getDetachedSegments(sw) {
-      const stem = getNode(sw.stemNodeId);
-      const topEdge = getEdge(sw.topEdgeId);
-      const botEdge = getEdge(sw.botEdgeId);
-      if (!stem || !topEdge || !botEdge) return null;
+    function normDeg180(deg) {
+  let d = ((Number(deg) || 0) + 180) % 360;
+  if (d < 0) d += 360;
+  return d - 180;
+}
 
-      const nTop = getOtherNode(topEdge, stem.id);
-      const nBot = getOtherNode(botEdge, stem.id);
-      if (!nTop || !nBot) return null;
+function getDetachedSegments(sw) {
+  const stem = getNode(sw.stemNodeId);
+  const topEdge = getEdge(sw.topEdgeId);
+  const botEdge = getEdge(sw.botEdgeId);
+  if (!stem || !topEdge || !botEdge) return null;
 
-      if (sw.autoFitAngles !== false) {
-        recalcSwitchAutoAngles(sw);
-      }
+  const nTop = getOtherNode(topEdge, stem.id);
+  const nBot = getOtherNode(botEdge, stem.id);
+  if (!nTop || !nBot) return null;
 
-      const halfG = state.gauge / 2;
-      const bTop = segBasis(stem, nTop);
-      const bBot = segBasis(stem, nBot);
-      const len = Math.max(8, Math.min(sw.segLen ?? 30, bTop.len * 0.75, bBot.len * 0.75));
-      const spreadDeg = computeBranchSpreadDeg(stem, nTop, nBot);
+  if (sw.autoFitAngles !== false) {
+    recalcSwitchAutoAngles(sw);
+  }
 
-      const p1Top = wrapAngle360(sw.pos1TopAngle ?? 0);
-      const p1Bot = wrapAngle360(sw.pos1BotAngle ?? 0);
-      const p2Top = wrapAngle360(sw.pos2TopAngle ?? 0);
-      const p2Bot = wrapAngle360(sw.pos2BotAngle ?? 0);
-      const tAnim = sw.animT ?? (sw.activePos === 0 ? 0 : 1);
+  const halfG = state.gauge / 2;
+  const bTop = segBasis(stem, nTop);
+  const bBot = segBasis(stem, nBot);
+  const len = Math.max(8, Math.min(sw.segLen ?? 30, bTop.len * 0.75, bBot.len * 0.75));
+  const spreadDeg = computeBranchSpreadDeg(stem, nTop, nBot);
 
-      const topAngleDeg = sw.customTopAngle !== null && sw.customTopAngle !== undefined
-        ? wrapAngle360(sw.customTopAngle)
-        : (p1Top + (p2Top - p1Top) * tAnim);
+  const p1Top = normDeg180(sw.pos1TopAngle ?? 0);
+  const p1Bot = normDeg180(sw.pos1BotAngle ?? 0);
+  const p2Top = normDeg180(sw.pos2TopAngle ?? 0);
+  const p2Bot = normDeg180(sw.pos2BotAngle ?? 0);
+  const tAnim = sw.animT ?? (sw.activePos === 0 ? 0 : 1);
 
-      const botAngleDeg = sw.customBotAngle !== null && sw.customBotAngle !== undefined
-        ? wrapAngle360(sw.customBotAngle)
-        : (p1Bot + (p2Bot - p1Bot) * tAnim);
+  const topAngleDeg = (sw.customTopAngle !== null && sw.customTopAngle !== undefined)
+    ? normDeg180(sw.customTopAngle)
+    : (p1Top + (p2Top - p1Top) * tAnim);
 
-      const topRad = (topAngleDeg * Math.PI) / 180;
-      const botRad = (botAngleDeg * Math.PI) / 180;
+  const botAngleDeg = (sw.customBotAngle !== null && sw.customBotAngle !== undefined)
+    ? normDeg180(sw.customBotAngle)
+    : (p1Bot + (p2Bot - p1Bot) * tAnim);
 
-      const topSideSign = 1;
-      const botSideSign = -1;
+  const topRad = (topAngleDeg * Math.PI) / 180;
+  const botRad = (botAngleDeg * Math.PI) / 180;
 
-      const topRailBaseX = stem.x + bTop.nx * halfG * topSideSign;
-      const topRailBaseY = stem.y + bTop.ny * halfG * topSideSign;
-      const botRailBaseX = stem.x + bBot.nx * halfG * botSideSign;
-      const botRailBaseY = stem.y + bBot.ny * halfG * botSideSign;
+  const topSideSign = 1;
+  const botSideSign = -1;
 
-      const isReverse = sw.bladeDir === 'reverse';
-      const topBaseAng = Math.atan2(bTop.uy, bTop.ux);
-      const botBaseAng = Math.atan2(bBot.uy, bBot.ux);
+  const topRailBaseX = stem.x + bTop.nx * halfG * topSideSign;
+  const topRailBaseY = stem.y + bTop.ny * halfG * topSideSign;
+  const botRailBaseX = stem.x + bBot.nx * halfG * botSideSign;
+  const botRailBaseY = stem.y + bBot.ny * halfG * botSideSign;
 
-      let topPivotX, topPivotY, topTipX, topTipY;
-      let botPivotX, botPivotY, botTipX, botTipY;
+  const isReverse = sw.bladeDir === 'reverse';
+  const dirSign = isReverse ? -1 : 1;
 
-      if (!isReverse) {
-        topPivotX = topRailBaseX;
-        topPivotY = topRailBaseY;
-        topTipX = topPivotX + Math.cos(topBaseAng + topRad) * len;
-        topTipY = topPivotY + Math.sin(topBaseAng + topRad) * len;
+  const topPivotX = isReverse ? topRailBaseX + bTop.ux * len : topRailBaseX;
+  const topPivotY = isReverse ? topRailBaseY + bTop.uy * len : topRailBaseY;
 
-        botPivotX = botRailBaseX;
-        botPivotY = botRailBaseY;
-        botTipX = botPivotX + Math.cos(botBaseAng + botRad) * len;
-        botTipY = botPivotY + Math.sin(botBaseAng + botRad) * len;
-      } else {
-        topPivotX = topRailBaseX + bTop.ux * len;
-        topPivotY = topRailBaseY + bTop.uy * len;
-        topTipX = topPivotX + Math.cos(topBaseAng + Math.PI - topRad) * len;
-        topTipY = topPivotY + Math.sin(topBaseAng + Math.PI - topRad) * len;
+  const botPivotX = isReverse ? botRailBaseX + bBot.ux * len : botRailBaseX;
+  const botPivotY = isReverse ? botRailBaseY + bBot.uy * len : botRailBaseY;
 
-        botPivotX = botRailBaseX + bBot.ux * len;
-        botPivotY = botRailBaseY + bBot.uy * len;
-        botTipX = botPivotX + Math.cos(botBaseAng + Math.PI - botRad) * len;
-        botTipY = botPivotY + Math.sin(botBaseAng + Math.PI - botRad) * len;
-      }
+  const topAxisX = bTop.ux * dirSign;
+  const topAxisY = bTop.uy * dirSign;
+  const topTipX = topPivotX + (topAxisX * Math.cos(topRad) - topAxisY * Math.sin(topRad)) * len;
+  const topTipY = topPivotY + (topAxisX * Math.sin(topRad) + topAxisY * Math.cos(topRad)) * len;
 
-      return {
-        len,
-        topAngleDeg,
-        botAngleDeg,
-        spreadDeg,
-        topEdgeId: topEdge.id,
-        botEdgeId: botEdge.id,
-        topSideSign,
-        botSideSign,
-        topStartX: topPivotX, topStartY: topPivotY, topEndX: topTipX, topEndY: topTipY,
-        botStartX: botPivotX, botStartY: botPivotY, botEndX: botTipX, botEndY: botTipY
-      };
-    }
+  const botAxisX = bBot.ux * dirSign;
+  const botAxisY = bBot.uy * dirSign;
+  const botTipX = botPivotX + (botAxisX * Math.cos(botRad) - botAxisY * Math.sin(botRad)) * len;
+  const botTipY = botPivotY + (botAxisX * Math.sin(botRad) + botAxisY * Math.cos(botRad)) * len;
+
+  return {
+    len,
+    topAngleDeg,
+    botAngleDeg,
+    spreadDeg,
+    topEdgeId: topEdge.id,
+    botEdgeId: botEdge.id,
+    topSideSign,
+    botSideSign,
+    topStartX: topPivotX,
+    topStartY: topPivotY,
+    topEndX: topTipX,
+    topEndY: topTipY,
+    botStartX: botPivotX,
+    botStartY: botPivotY,
+    botEndX: botTipX,
+    botEndY: botTipY
+  };
+}
 
     function getAllConnectablePoints() {
       const pts = [];
