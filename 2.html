@@ -698,16 +698,28 @@
     }
 
     // Проверка, прижат ли остряк к рамному рельсу (служит продолжением рельса)
-    function getBladeClosureState(sw) {
-      const det = getDetachedSegments(sw);
-      if (!det) return { topClosed: sw.activePos === 0, botClosed: sw.activePos === 1, det: null };
+   function getBladeClosureState(sw) {
+  const det = getDetachedSegments(sw);
+  if (!det) {
+    return { topClosed: false, botClosed: false, det: null };
+  }
 
-      const p1Top = wrapAngle360(sw.pos1TopAngle ?? -10);
-      const p2Bot = wrapAngle360(sw.pos2BotAngle ?? 10);
-      const topClosed = Math.abs(det.topAngleDeg - p1Top) <= 2.5;
-      const botClosed = Math.abs(det.botAngleDeg - p2Bot) <= 2.5;
+  const p1Top = Number(sw.pos1TopAngle ?? -10);
+  const p2Bot = Number(sw.pos2BotAngle ?? 10);
 
-      return { topClosed, botClosed, det };
+  // Нормализуем разницу углов в диапазон [-180, 180], чтобы не ломаться на границе знаков
+  const angleDiff = (a, b) => {
+    let d = ((a - b + 180) % 360 + 360) % 360 - 180;
+    return Math.abs(d);
+  };
+
+  // Прижатым считаем остряк, который подошёл к своему рабочему углу (с небольшим допуском на ручные правки)
+  const tol = 3.5;
+  const topClosed = angleDiff(det.topAngleDeg, p1Top) <= tol;
+  const botClosed = angleDiff(det.botAngleDeg, p2Bot) <= tol;
+
+  return { topClosed, botClosed, det };
+}
     }
     function getTargetBranchForBlades(sw, candidates) {
       const nonEntry = candidates.filter(e => e.id !== sw.entryEdgeId);
