@@ -360,9 +360,6 @@ function getDetachedSegments(sw) {
     ? normDeg180(sw.customBotAngle)
     : (p1Bot + (p2Bot - p1Bot) * tAnim);
 
-  const topRad = (topAngleDeg * Math.PI) / 180;
-  const botRad = (botAngleDeg * Math.PI) / 180;
-
   const topSideSign = 1;
   const botSideSign = -1;
 
@@ -373,6 +370,13 @@ function getDetachedSegments(sw) {
 
   const isReverse = sw.bladeDir === 'reverse';
   const dirSign = isReverse ? -1 : 1;
+
+  // Учитываем горизонтальное отражение направления ветки
+  const topFlip = bTop.ux < 0 ? -1 : 1;
+  const botFlip = bBot.ux < 0 ? -1 : 1;
+
+  const topRad = ((topAngleDeg * topFlip) * Math.PI) / 180;
+  const botRad = ((botAngleDeg * botFlip) * Math.PI) / 180;
 
   const topPivotX = isReverse ? topRailBaseX + bTop.ux * len : topRailBaseX;
   const topPivotY = isReverse ? topRailBaseY + bTop.uy * len : topRailBaseY;
