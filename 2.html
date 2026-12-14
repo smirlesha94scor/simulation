@@ -1332,6 +1332,355 @@ function getDetachedSegments(sw) {
       updateTelemetryPanel();
     });
     // === [SECTION: INPUT_AND_INSPECTOR]: END ===
+    // === [KEEP: PLATFORMS & TRAIN SPECS] ===
+const trainSpecs = {
+  locoLength: 76,
+  wagonLength: 54,
+  wagonCount: 3,
+  couplerGap: 8
+};
+
+if (!Array.isArray(state.platforms)) {
+  state.platforms = [];
+}
+
+if (state.train) {
+  state.train.locoLength = state.train.locoLength ?? trainSpecs.locoLength;
+  state.train.wagonLength = state.train.wagonLength ?? trainSpecs.wagonLength;
+  state.train.wagonCount = state.train.wagonCount ?? trainSpecs.wagonCount;
+  state.train.couplerGap = state.train.couplerGap ?? trainSpecs.couplerGap;
+}
+
+function addPlatform(edgeId, options = {}) {
+  const edge = typeof getEdge === 'function'
+    ? getEdge(edgeId)
+    : state.edges.find(e => e.id === edgeId);
+  if (!edge) return null;
+
+  const nA = getNode(edge.from);
+  const nB = getNode(edge.to);
+  if (!nA || !nB) return null;
+
+  const startRatio = Math.max(0, Math.min(0.95, options.startRatio ?? 0.2));
+  const endRatio = Math.max(startRatio + 0.05, Math.min(1, options.endRatio ?? 0.8));
+
+  const platform = {
+    id: options.id ?? (state.platforms.length + 1),
+    edgeId: edge.id,
+    startRatio,
+    endRatio,
+    side: options.side === 1 ? 1 : -1,
+    clearance: Math.max(8, Number(options.clearance ?? 15)),
+    depth: Math.max(6, Number(options.depth ?? 14))
+  };
+
+  state.platforms.push(platform);
+  return platform;
+}
+
+function drawPlatforms() {
+  if (!Array.isArray(state.platforms)) return;
+
+  for (const p of state.platforms) {
+    const edge = typeof getEdge === 'function'
+      ? getEdge(p.edgeId)
+      : state.edges.find(e => e.id === p.edgeId);
+    if (!edge) continue;
+
+    const a = getNode(edge.from);
+    const b = getNode(edge.to);
+    if (!a || !b) continue;
+
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy);
+    if (len < 1) continue;
+
+    const ux = dx / len;
+    const uy = dy / len;
+    const nx = -uy * p.side;
+    const ny = ux * p.side;
+
+    const s0 = len * p.startRatio;
+    const s1 = len * p.endRatio;
+    const inner = p.clearance;
+    const outer = p.clearance + p.depth;
+
+    const x1 = a.x + ux * s0 + nx * inner;
+    const y1 = a.y + uy * s0 + ny * inner;
+    const x2 = a.x + ux * s1 + nx * inner;
+    const y2 = a.y + uy * s1 + ny * inner;
+    const x3 = a.x + ux * s1 + nx * outer;
+    const y3 = a.y + uy * s1 + ny * outer;
+    const x4 = a.x + ux * s0 + nx * outer;
+    const y4 = a.y + uy * s0 + ny * outer;
+
+    ctx.save();
+    ctx.fillStyle = '#334155';
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.lineTo(x3, y3);
+    ctx.lineTo(x4, y4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(x1 + nx * 1.5, y1 + ny * 1.5);
+    ctx.lineTo(x2 + nx * 1.5, y2 + ny * 1.5);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawTrainComposition(train = state.train) {
+  if (!train || typeof train.x !== 'number' || typeof train.y !== 'number') return;
+
+  const locoLen = train.locoLength ?? trainSpecs.locoLength;
+  const wagonLen = train.wagonLength ?? trainSpecs.wagonLength;
+  const wagonCount = train.wagonCount ?? trainSpecs.wagonCount;
+  const gap = train.couplerGap ?? trainSpecs.couplerGap;
+  const angle = typeof train.angle === 'number' ? train.angle : 0;
+  const bodyH = Math.max(12, Math.min(22, (state.gauge || 18) * 0.95));
+
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+
+  function drawUnit(cx, cy, length, isLoco, index) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+
+    ctx.fillStyle = isLoco ? '#ef4444' : (index % 2 === 0 ? '#3b82f6' : '#0ea5e9');
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(-length / 2, -bodyH / 2, length, bodyH, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    if (isLoco) {
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(length / 2 - 10, -bodyH / 2 + 2, 6, bodyH - 4);
+    }
+
+    ctx.restore();
+  }
+
+  drawUnit(
+    train.x - cos * (locoLen / 2),
+    train.y - sin * (locoLen / 2),
+    locoLen,
+    true,
+    0
+  );
+
+  let offsetBack = locoLen + gap;
+  for (let i = 0; i < wagonCount; i++) {
+    drawUnit(
+      train.x - cos * (offsetBack + wagonLen / 2),
+      train.y - sin * (offsetBack + wagonLen / 2),
+      wagonLen,
+      false,
+      i
+    );
+
+    ctx.save();
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(train.x - cos * (offsetBack - gap), train.y - sin * (offsetBack - gap));
+    ctx.lineTo(train.x - cos * (offsetBack - gap / 2), train.y - sin * (offsetBack - gap / 2));
+    ctx.stroke();
+    ctx.restore();
+
+    offsetBack += wagonLen + gap;
+  }
+}
+
+if (typeof render === 'function' && !render.__hasPlatformsAddon) {
+  const prevRender = render;
+  render = function (...args) {
+    const out = prevRender.apply(this, args);
+    drawPlatforms();
+    return out;
+  };
+  render.__hasPlatformsAddon = true;
+}
+
+if (typeof drawTrain === 'function' && !drawTrain.__hasCompositionAddon) {
+  const prevDrawTrain = drawTrain;
+  drawTrain = function (...args) {
+    if (state.train && typeof state.train.x === 'number' && typeof state.train.y === 'number') {
+      drawTrainComposition(state.train);
+      return;
+    }
+    return prevDrawTrain.apply(this, args);
+  };
+  drawTrain.__hasCompositionAddon = true;
+}
+// === [KEEP: PLATFORMS & TRAIN SPECS] ===
+
+
+// === [REMOVE ONLY THIS: TRAIN & PLATFORM PANEL] ===
+(function initTrainAndPlatformPanel() {
+  if (document.getElementById('train-sliders-box')) return;
+
+  function setPanelVisible(visible) {
+    const box = document.getElementById('train-sliders-box');
+    const showBtn = document.getElementById('btn-show-train-panel');
+    if (box) box.style.display = visible ? 'block' : 'none';
+    if (showBtn) showBtn.style.display = visible ? 'none' : 'inline-block';
+  }
+
+  const showBtn = document.createElement('button');
+  showBtn.id = 'btn-show-train-panel';
+  showBtn.textContent = 'Состав';
+  showBtn.style.cssText = [
+    'position: fixed',
+    'left: 14px',
+    'bottom: 14px',
+    'z-index: 9999',
+    'display: none',
+    'background: rgba(15, 23, 42, 0.94)',
+    'color: #38bdf8',
+    'border: 1px solid #334155',
+    'border-radius: 6px',
+    'padding: 5px 10px',
+    'font: 12px/1.2 Consolas, Monaco, monospace',
+    'cursor: pointer'
+  ].join(';');
+  showBtn.addEventListener('click', () => setPanelVisible(true));
+  document.body.appendChild(showBtn);
+
+  const box = document.createElement('div');
+  box.id = 'train-sliders-box';
+  box.style.cssText = [
+    'position: fixed',
+    'left: 14px',
+    'bottom: 14px',
+    'z-index: 9999',
+    'width: 290px',
+    'background: rgba(15, 23, 42, 0.94)',
+    'color: #f1f5f9',
+    'border: 1px solid #334155',
+    'border-radius: 8px',
+    'padding: 10px 12px',
+    'font: 12px/1.4 Consolas, Monaco, monospace'
+  ].join(';');
+
+  box.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <span style="color:#38bdf8;font-weight:bold;">Параметры состава и платформы</span>
+      <button id="btn-hide-train-panel" title="Скрыть панель" style="background:#1e293b;color:#cbd5e1;border:1px solid #475569;border-radius:4px;cursor:pointer;padding:0 6px;line-height:1.3;">—</button>
+    </div>
+
+    <div style="margin-bottom:6px;">
+      <div style="display:flex;justify-content:space-between;">
+        <span>Локомотив:</span><span id="val-loco">${trainSpecs.locoLength} px</span>
+      </div>
+      <input id="rng-loco" type="range" min="30" max="180" step="2" value="${trainSpecs.locoLength}" style="width:100%;">
+    </div>
+
+    <div style="margin-bottom:6px;">
+      <div style="display:flex;justify-content:space-between;">
+        <span>Вагон:</span><span id="val-wag">${trainSpecs.wagonLength} px</span>
+      </div>
+      <input id="rng-wag" type="range" min="24" max="150" step="2" value="${trainSpecs.wagonLength}" style="width:100%;">
+    </div>
+
+    <div style="margin-bottom:6px;">
+      <div style="display:flex;justify-content:space-between;">
+        <span>Кол-во вагонов:</span><span id="val-cnt">${trainSpecs.wagonCount}</span>
+      </div>
+      <input id="rng-cnt" type="range" min="0" max="12" step="1" value="${trainSpecs.wagonCount}" style="width:100%;">
+    </div>
+
+    <div style="margin-bottom:8px;">
+      <div style="display:flex;justify-content:space-between;">
+        <span>Зазор сцепки:</span><span id="val-gap">${trainSpecs.couplerGap} px</span>
+      </div>
+      <input id="rng-gap" type="range" min="0" max="30" step="1" value="${trainSpecs.couplerGap}" style="width:100%;">
+    </div>
+
+    <div style="display:flex;gap:6px;margin-bottom:6px;">
+      <select id="sel-plat-edge" style="flex:1;background:#0f172a;color:#f1f5f9;border:1px solid #475569;border-radius:4px;padding:3px 6px;"></select>
+      <select id="sel-plat-side" style="background:#0f172a;color:#f1f5f9;border:1px solid #475569;border-radius:4px;padding:3px 4px;">
+        <option value="-1">Сторона -1</option>
+        <option value="1">Сторона +1</option>
+      </select>
+    </div>
+
+    <div style="display:flex;gap:6px;">
+      <button id="btn-add-plat" style="flex:1;background:#059669;color:#fff;border:none;border-radius:4px;padding:5px;cursor:pointer;">+ Платформа</button>
+      <button id="btn-del-plat" style="background:#991b1b;color:#fff;border:none;border-radius:4px;padding:5px 8px;cursor:pointer;">Убрать</button>
+    </div>
+  `;
+
+  document.body.appendChild(box);
+  box.querySelector('#btn-hide-train-panel').addEventListener('click', () => setPanelVisible(false));
+
+  const edgeSelect = box.querySelector('#sel-plat-edge');
+  function refreshEdgeOptions() {
+    const prev = edgeSelect.value;
+    edgeSelect.innerHTML = '';
+    (state.edges || []).forEach(e => {
+      const opt = document.createElement('option');
+      opt.value = String(e.id);
+      opt.textContent = `Ребро #${e.id} (${e.from}->${e.to})`;
+      edgeSelect.appendChild(opt);
+    });
+    if ([...edgeSelect.options].some(o => o.value === prev)) {
+      edgeSelect.value = prev;
+    }
+  }
+
+  refreshEdgeOptions();
+
+  function syncFromSliders() {
+    trainSpecs.locoLength = Number(box.querySelector('#rng-loco').value);
+    trainSpecs.wagonLength = Number(box.querySelector('#rng-wag').value);
+    trainSpecs.wagonCount = Number(box.querySelector('#rng-cnt').value);
+    trainSpecs.couplerGap = Number(box.querySelector('#rng-gap').value);
+
+    box.querySelector('#val-loco').textContent = `${trainSpecs.locoLength} px`;
+    box.querySelector('#val-wag').textContent = `${trainSpecs.wagonLength} px`;
+    box.querySelector('#val-cnt').textContent = `${trainSpecs.wagonCount}`;
+    box.querySelector('#val-gap').textContent = `${trainSpecs.couplerGap} px`;
+
+    if (state.train) {
+      state.train.locoLength = trainSpecs.locoLength;
+      state.train.wagonLength = trainSpecs.wagonLength;
+      state.train.wagonCount = trainSpecs.wagonCount;
+      state.train.couplerGap = trainSpecs.couplerGap;
+    }
+
+    if (typeof render === 'function') render();
+  }
+
+  box.querySelectorAll('input[type="range"]').forEach(inp => {
+    inp.addEventListener('input', syncFromSliders);
+  });
+
+  box.querySelector('#btn-add-plat').addEventListener('click', () => {
+    refreshEdgeOptions();
+    const edgeId = Number(edgeSelect.value);
+    const side = Number(box.querySelector('#sel-plat-side').value);
+    addPlatform(edgeId, { side, startRatio: 0.15, endRatio: 0.85, clearance: 15, depth: 14 });
+    if (typeof render === 'function') render();
+  });
+
+  box.querySelector('#btn-del-plat').addEventListener('click', () => {
+    state.platforms.pop();
+    if (typeof render === 'function') render();
+  });
+})();
+// === [REMOVE ONLY THIS: TRAIN & PLATFORM PANEL] ===
   </script>
 </body>
 </html>
