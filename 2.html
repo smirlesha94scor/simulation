@@ -371,12 +371,16 @@ function getDetachedSegments(sw) {
   const isReverse = sw.bladeDir === 'reverse';
   const dirSign = isReverse ? -1 : 1;
 
-  // Учитываем горизонтальное отражение направления ветки
-  const topFlip = bTop.ux < 0 ? -1 : 1;
-  const botFlip = bBot.ux < 0 ? -1 : 1;
+  // Когда ветка идёт вправо (ux >= 0), меняем местами верхний и нижний угол
+  // и разворачиваем знак угла; когда влево (ux < 0) — оставляем как есть.
+  const topRightSign = bTop.ux >= 0 ? -1 : 1;
+  const botRightSign = bBot.ux >= 0 ? -1 : 1;
 
-  const topRad = ((topAngleDeg * topFlip) * Math.PI) / 180;
-  const botRad = ((botAngleDeg * botFlip) * Math.PI) / 180;
+  const effTopDeg = bTop.ux >= 0 ? botAngleDeg * topRightSign : topAngleDeg;
+  const effBotDeg = bBot.ux >= 0 ? topAngleDeg * botRightSign : botAngleDeg;
+
+  const topRad = (effTopDeg * Math.PI) / 180;
+  const botRad = (effBotDeg * Math.PI) / 180;
 
   const topPivotX = isReverse ? topRailBaseX + bTop.ux * len : topRailBaseX;
   const topPivotY = isReverse ? topRailBaseY + bTop.uy * len : topRailBaseY;
