@@ -1073,6 +1073,7 @@ function getDetachedSegments(sw) {
       }
 
       drawRailPointsOverlay();
+      autoAlignTrailingSwitch(state.train);
       drawTrain();
       ctx.restore();
       updateTelemetryPanel();
@@ -1705,6 +1706,73 @@ if (typeof drawTrain === 'function' && !drawTrain.__hasCompositionAddon) {
   });
 })();
 // === [REMOVE ONLY THIS: TRAIN & PLATFORM PANEL] ===
+    // === [AUTO SWITCH TRAILING (ПОШЕРСТНЫЙ ПЕРЕВОД СТРЕЛКИ)] ===
+function getSwitchPosForBranch(sw, branchEdgeId) {
+  const stem = getNode(sw.stemNodeId);
+  const topEdge = getEdge(sw.topEdgeId);
+  const botEdge = getEdge(sw.botEdgeId);
+  if (!stem || !topEdge || !botEdge) return null;
+
+  const nTop = getOtherNode(topEdge, stem.id);
+  if (!nTop) return null;
+
+  const bTop = segBasis(stem, nTop);
+  const isRight = bTop.ux >= 0;
+
+  // При стрелке влево: Поз.1 (0) -> верхняя ветка, Поз.2 (1) -> нижняя ветка.
+  // При стрелке вправо (положения поменяны местами): Поз.1 (0) -> нижняя ветка, Поз.2 (1) -> верхняя ветка.
+  if (branchEdgeId === sw.topEdgeId) {
+    return isRight ? 1 : 0;
+  }
+  if (branchEdgeId === sw.botEdgeId) {
+    return isRight ? 0 : 1;
+  }
+  return null;
+}
+
+function autoAlignTrailingSwitch(train = state.train) {
+  if (!train || !Array.isArray(state.switches)) return;
+
+  const curEdge = getEdge(train.edgeId);
+  if (!curEdge) return;
+
+  const nFrom = getNode(curEdge.from);
+  const nTo = getNode(curEdge.to);
+  if (!nFrom || !nTo) return;
+
+  const forward = (typeof train.dir === 'number' ? train.dir : 1) >= 0;
+  const aheadNodeId = forward ? curEdge.to : curEdge.from;
+  const edgeLen = typeof getEdgeLength === 'function'
+    ? getEdgeLength(curEdge)
+    : Math.hypot(nTo.x - nFrom.x, nTo.y - nFrom.y);
+
+  const curDist = typeof train.dist === 'number' ? train.dist : 0;
+  const distToAhead = forward ? (edgeLen - curDist) : curDist;
+
+  // Срабатываем, когда голова поезда подходит к узлу стрелки ближе чем на 36 px
+  if (distToAhead > 36) return;
+
+  const sw = state.switches.find(
+    s => s.stemNodeId === aheadNodeId && (s.topEdgeId === curEdge.id || s.botEdgeId === curEdge.id)
+  );
+  if (!sw) return;
+
+  const neededPos = getSwitchPosForBranch(sw, curEdge.id);
+  if (neededPos === null || sw.activePos === neededPos) return;
+
+  if (typeof setSwitchPosition === 'function') {
+    setSwitchPosition(sw, neededPos);
+  } else {
+    sw.activePos = neededPos;
+    if ('targetPos' in sw) sw.targetPos = neededPos;
+    if ('animT' in sw) sw.animT = neededPos;
+  }
+
+  if (typeof updateInspector === 'function') updateInspector();
+  if (typeof logTelemetry === 'function') {
+    logTelemetry(`Стрелка #${sw.id}: автоперевод в Положение ${neededPos + 1} (с ветки #${curEdge.id} на основной путь)`);
+  }
+}
   </script>
 </body>
 </html>
