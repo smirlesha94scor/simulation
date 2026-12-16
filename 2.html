@@ -1153,9 +1153,15 @@ function getDetachedSegments(sw) {
       const sn = snapPoint(world.x, world.y);
       if (state.tool === 'track') {
         const node = sn.nodeId ? getNode(sn.nodeId) : getOrCreateNode(sn.x, sn.y);
-        const edge = state.draftStartNodeId !== null ? addEdge(state.draftStartNodeId, node.id) : null;
-        state.draftStartNodeId = node.id;
-        selectItem({ nodeId: node.id, edgeId: edge?.id ?? null });
+        if (state.draftStartNodeId === null) {
+          state.draftStartNodeId = node.id;
+          selectItem({ nodeId: node.id });
+        } else {
+          const edge = addEdge(state.draftStartNodeId, node.id);
+          state.draftStartNodeId = null;
+          selectItem({ nodeId: node.id, edgeId: edge?.id ?? null });
+        }
+      }
       } else if (state.tool === 'move') {
         const hitN = findClosest(world.x, world.y, 12 / state.zoom, 'node');
         if (hitN) {
