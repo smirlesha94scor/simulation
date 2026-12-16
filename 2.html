@@ -248,14 +248,23 @@
     : 20;
 
   const deg = Math.round(Math.max(1, Math.min(maxLim, relDeg || 10)));
+  const isRight = bTop.ux >= 0;
 
-  // Положение 1: верхний остряк прижат (+deg), нижний отведён (0)
-  sw.pos1TopAngle = deg;
-  sw.pos1BotAngle = 0;
+  if (isRight) {
+    // Стрелка вправо: положения поменяны местами
+    sw.pos1TopAngle = 0;
+    sw.pos1BotAngle = -deg;
 
-  // Положение 2: верхний отведён (0), нижний остряк отклонён (-deg)
-  sw.pos2TopAngle = 0;
-  sw.pos2BotAngle = -deg;
+    sw.pos2TopAngle = deg;
+    sw.pos2BotAngle = 0;
+  } else {
+    // Стрелка влево: исходный порядок положений
+    sw.pos1TopAngle = deg;
+    sw.pos1BotAngle = 0;
+
+    sw.pos2TopAngle = 0;
+    sw.pos2BotAngle = -deg;
+  }
 
   sw.customTopAngle = null;
   sw.customBotAngle = null;
