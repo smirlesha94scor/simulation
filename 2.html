@@ -1162,7 +1162,7 @@ function getDetachedSegments(sw) {
           selectItem({ nodeId: node.id, edgeId: edge?.id ?? null });
         }
       }
-      } else if (state.tool === 'move') {
+      else if (state.tool === 'move') {
         const hitN = findClosest(world.x, world.y, 12 / state.zoom, 'node');
         if (hitN) {
           state.draggingNodeId = hitN.id;
