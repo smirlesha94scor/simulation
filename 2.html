@@ -1750,7 +1750,7 @@ function autoAlignTrailingSwitch(train = state.train) {
   const distToAhead = forward ? (edgeLen - curDist) : curDist;
 
   // Срабатываем, когда голова поезда подходит к узлу стрелки ближе чем на 36 px
-  if (distToAhead > 36) return;
+  if (distToAhead > 50) return;
 
   const sw = state.switches.find(
     s => s.stemNodeId === aheadNodeId && (s.topEdgeId === curEdge.id || s.botEdgeId === curEdge.id)
