@@ -241,20 +241,21 @@
 
   const angTop = (Math.atan2(bTop.uy, bTop.ux) * 180) / Math.PI;
   const angBot = (Math.atan2(bBot.uy, bBot.ux) * 180) / Math.PI;
-  const relDeg = normDeg180(angBot - angTop);
-  const maxLim = typeof state !== 'undefined' && state.maxBranchAngle ? state.maxBranchAngle : 20;
-  const throwDeg = Math.max(4, Math.min(maxLim, Math.abs(relDeg) || 10));
+  const relDeg = Math.abs(normDeg180(angBot - angTop));
 
-  const isRight = bTop.ux >= 0;
-  const dirFlip = isRight ? -1 : 1;
+  const maxLim = (typeof state !== 'undefined' && Number(state.maxBranchAngle))
+    ? Number(state.maxBranchAngle)
+    : 20;
 
-  // Позиция 1: прижат верхний остряк, нижний отведён
-  sw.pos1TopAngle = normDeg180(-throwDeg * dirFlip);
+  const deg = Math.round(Math.max(1, Math.min(maxLim, relDeg || 10)));
+
+  // Положение 1: верхний остряк прижат (+deg), нижний отведён (0)
+  sw.pos1TopAngle = deg;
   sw.pos1BotAngle = 0;
 
-  // Позиция 2: верхний отведён, прижат нижний остряк
+  // Положение 2: верхний отведён (0), нижний остряк отклонён (-deg)
   sw.pos2TopAngle = 0;
-  sw.pos2BotAngle = normDeg180(throwDeg * dirFlip);
+  sw.pos2BotAngle = -deg;
 
   sw.customTopAngle = null;
   sw.customBotAngle = null;
